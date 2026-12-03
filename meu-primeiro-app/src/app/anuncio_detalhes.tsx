@@ -44,13 +44,13 @@ export default function DetalhesAnuncioScreen() {
   const idAnuncio = params.id;
 
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 768; // Layout em 2 colunas para Desktop/Web
+  const isDesktop = width >= 768;
 
   const [anuncio, setAnuncio] = useState<DetalheAnuncio | null>(null);
   const [loading, setLoading] = useState(true);
   const [imagemAtiva, setImagemAtiva] = useState(0);
-  
-  // Estados funcionais trazidos da branch 'develop'
+  const [erroImagemPrincipal, setErroImagemPrincipal] = useState(false);
+
   const [idUsuario, setIdUsuario] = useState<number | null>(null);
   const [comprando, setComprando] = useState(false);
   const [favoritado, setFavoritado] = useState(false);
@@ -63,6 +63,7 @@ export default function DetalhesAnuncioScreen() {
       if (response.ok) {
         const data = await response.json();
         setAnuncio(data);
+        setErroImagemPrincipal(false);
       } else {
         Alert.alert('Erro', 'Anúncio não encontrado.');
         router.back();
@@ -134,28 +135,28 @@ export default function DetalhesAnuncioScreen() {
   useEffect(() => {
     carregarUsuarioLogado();
   }, []);
-  
+
   const carregarUsuarioLogado = async () => {
     try {
       const dadosSalvos = await AsyncStorage.getItem('@usuario_logado');
       if (dadosSalvos) {
-        setIdUsuario(JSON.parse(dadosSalvos).id_usuario);
+        setIdUsuario(Number(JSON.parse(dadosSalvos).id_usuario));
       }
     } catch (error) {
       console.error('Erro ao carregar usuário logado:', error);
     }
   };
-  
+
   const mostrarMensagem = (titulo: string, mensagem: string) => {
     if (Platform.OS === 'web') alert(mensagem);
     else Alert.alert(titulo, mensagem);
   };
-  
+
   const criarTransacao = async () => {
     if (!idUsuario || !anuncio) return;
-  
+
     setComprando(true);
-  
+
     try {
       const response = await fetch(`${API_BASE_URL}/transacoes`, {
         method: 'POST',
@@ -165,9 +166,9 @@ export default function DetalhesAnuncioScreen() {
           id_comprador: idUsuario,
         }),
       });
-  
+
       const data = await response.json();
-  
+
       if (response.ok) {
         mostrarMensagem('Compra registrada', 'Agora agende a retirada na tela de coletas.');
         router.push('/coleta' as any);
@@ -181,12 +182,12 @@ export default function DetalhesAnuncioScreen() {
       setComprando(false);
     }
   };
-  
+
   const handleComprar = () => {
     if (!anuncio) return;
-  
+
     const pergunta = `Deseja comprar "${anuncio.anuncio_titulo}"?`;
-  
+
     if (Platform.OS === 'web') {
       if (window.confirm(pergunta)) criarTransacao();
     } else {
@@ -224,9 +225,12 @@ export default function DetalhesAnuncioScreen() {
         year: 'numeric',
       })
     : '';
-  
+
+  const ehMeuAnuncio =
+    anuncio !== null && idUsuario !== null && Number(idUsuario) === Number(anuncio.id_usuario);
+
   const podeComprar =
-    anuncio?.status === 'ativo' && idUsuario !== null && idUsuario !== anuncio.id_usuario;
+    anuncio?.status === 'ativo' && idUsuario !== null && !ehMeuAnuncio;
 
   const handleCompartilhar = async () => {
     try {
@@ -264,7 +268,7 @@ export default function DetalhesAnuncioScreen() {
 
   if (!anuncio) return null;
 
-  const temImagens = anuncio.imagens && anuncio.imagens.length > 0;
+  const temImagens = anuncio.imagens && anuncio.imagens.length > 0 && !erroImagemPrincipal;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -326,6 +330,7 @@ export default function DetalhesAnuncioScreen() {
                     source={{ uri: anuncio.imagens[imagemAtiva] || anuncio.imagens[0] }} 
                     style={styles.mainImage} 
                     resizeMode="cover"
+                    onError={() => setErroImagemPrincipal(true)}
                   />
                 ) : (
                   <View style={styles.placeholderGallery}>
@@ -366,7 +371,10 @@ export default function DetalhesAnuncioScreen() {
                     <TouchableOpacity
                       key={index}
                       activeOpacity={0.8}
-                      onPress={() => setImagemAtiva(index)}
+                      onPress={() => {
+                        setImagemAtiva(index);
+                        setErroImagemPrincipal(false);
+                      }}
                       style={[
                         styles.thumbnailWrapper,
                         imagemAtiva === index && styles.thumbnailActive
@@ -624,14 +632,26 @@ export default function DetalhesAnuncioScreen() {
                     )}
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity
-                  style={styles.chatButtonDesktop}
-                  onPress={() => router.push({ pathname: '/chat', params: { id_anuncio: anuncio.id_anuncio, id_vendedor: anuncio.id_usuario } })}
-                  activeOpacity={0.85}
-                >
-                  <MaterialCommunityIcons name="message-text-outline" size={22} color="#FFF" />
-                  <Text style={styles.chatButtonText}>Conversar com o Vendedor</Text>
-                </TouchableOpacity>
+
+                {!ehMeuAnuncio ? (
+                  <TouchableOpacity
+                    style={styles.chatButtonDesktop}
+                    onPress={() => router.push({ pathname: '/chat', params: { id_anuncio: anuncio.id_anuncio, id_vendedor: anuncio.id_usuario } })}
+                    activeOpacity={0.85}
+                  >
+                    <MaterialCommunityIcons name="message-text-outline" size={22} color="#FFF" />
+                    <Text style={styles.chatButtonText}>Conversar com o Vendedor</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.ownAdDesktopButton}
+                    onPress={() => router.push('/conversas' as any)}
+                    activeOpacity={0.85}
+                  >
+                    <MaterialCommunityIcons name="forum-outline" size={22} color="#15803D" />
+                    <Text style={styles.ownAdButtonText}>Este anúncio é seu · Ver Minhas Conversas</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )}
 
@@ -660,14 +680,25 @@ export default function DetalhesAnuncioScreen() {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
-            style={styles.chatButtonMobile}
-            onPress={() => router.push({ pathname: '/chat', params: { id_anuncio: anuncio.id_anuncio, id_vendedor: anuncio.id_usuario } })}
-            activeOpacity={0.85}
-          >
-            <MaterialCommunityIcons name="message-text-outline" size={22} color="#FFF" />
-            <Text style={styles.chatButtonText}>Conversar com o Vendedor</Text>
-          </TouchableOpacity>
+          {!ehMeuAnuncio ? (
+            <TouchableOpacity
+              style={styles.chatButtonMobile}
+              onPress={() => router.push({ pathname: '/chat', params: { id_anuncio: anuncio.id_anuncio, id_vendedor: anuncio.id_usuario } })}
+              activeOpacity={0.85}
+            >
+              <MaterialCommunityIcons name="message-text-outline" size={22} color="#FFF" />
+              <Text style={styles.chatButtonText}>Conversar com o Vendedor</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.ownAdMobileButton}
+              onPress={() => router.push('/conversas' as any)}
+              activeOpacity={0.85}
+            >
+              <MaterialCommunityIcons name="forum-outline" size={22} color="#15803D" />
+              <Text style={styles.ownAdButtonText}>Seu anúncio · Ver Minhas Conversas</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
     </SafeAreaView>
@@ -907,7 +938,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  /* Seguraça Card */
+  /* Segurança Card */
   securityCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
@@ -1239,6 +1270,22 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 4,
   },
+  ownAdDesktopButton: {
+    backgroundColor: '#F0FDF4',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 18,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  ownAdButtonText: {
+    color: '#15803D',
+    fontSize: 15,
+    fontWeight: '700',
+  },
 
   /* Footer Mobile */
   footerMobile: {
@@ -1276,6 +1323,17 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 16,
     borderRadius: 14,
+  },
+  ownAdMobileButton: {
+    backgroundColor: '#F0FDF4',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#86EFAC',
   },
   chatButtonText: {
     color: '#FFFFFF',

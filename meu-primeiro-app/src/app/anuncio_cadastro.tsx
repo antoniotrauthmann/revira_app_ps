@@ -75,12 +75,21 @@ export default function CadastrarAnuncioScreen() {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.7,
+      allowsEditing: true,
+      quality: 0.5,
       base64: true,
     });
 
-    if (!result.canceled && result.assets[0].base64) {
-      setImagem(`data:image/jpeg;base64,${result.assets[0].base64}`);
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      const asset = result.assets[0];
+      if (asset.base64) {
+        const base64Limpo = asset.base64.startsWith('data:')
+          ? asset.base64
+          : `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`;
+        setImagem(base64Limpo);
+      } else if (asset.uri) {
+        setImagem(asset.uri);
+      }
     }
   };
 
