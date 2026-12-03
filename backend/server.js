@@ -23,7 +23,7 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 const databaseConfig = {
   host: 'localhost',
   user: 'root',      
-  port: 3306,
+  port: 3307,
   password: '',      
   database: 'marketplace'
 };
