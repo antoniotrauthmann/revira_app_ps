@@ -15,6 +15,17 @@
 
 ---
 
+## 🧭 Links
+
+* [🎭 User Stories](documents/user-storys.md)
+* [📋 Requisitos Funcionais](documents/Requisitos-Funcionais.md)
+* [📋 Requisitos Não Funcionais](documents/Requisitos-Não-Funcionais.md)
+* [📋 casos de Uso](documents/Casos-de-Usos.md)
+* [📽️ Slides da apresentação](https://drive.google.com/file/d/1tAojjF-yTVx0RfJM6Wx3coEnHWfVMs3W/view)
+
+
+---
+
 # ♻️ Marketplace de Materiais Recicláveis
 
 Plataforma digital para conectar pessoas, empresas, cooperativas e indústrias interessadas em **comprar, vender ou reaproveitar materiais descartáveis e recicláveis**, transformando resíduos em oportunidades de negócio e contribuindo para a sustentabilidade.
@@ -199,15 +210,6 @@ Indicadores de sustentabilidade
 Maior visibilidade
 
 Também poderão existir anúncios patrocinados e planos específicos para fornecedores
-
----
-
-## 🧭 Links
-
-* [🎭 User Stories](documents/user-storys.md)
-* [📋 Requisitos Funcionais](documents/Requisitos-Funcionais.md)
-* [📋 Requisitos Não Funcionais](documents/Requisitos-Não-Funcionais.md)
-* [📋 casos de Uso](documents/Casos-de-Usos.md)
 
 ---
 
