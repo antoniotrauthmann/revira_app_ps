@@ -59,6 +59,10 @@ export default function ChatScreen() {
       : Number(anuncio.id_usuario)
     : NaN;
 
+  const ehProprioAnuncio = Boolean(
+    userId !== null && !isNaN(idOutro) && Number(userId) === Number(idOutro)
+  );
+
   // Formulário de proposta
   const [modalVisible, setModalVisible] = useState(false);
   const [endereco, setEndereco] = useState('');
@@ -94,11 +98,11 @@ export default function ChatScreen() {
 
   // 3) Busca mensagens e atualiza a cada 5s
   useEffect(() => {
-    if (!userId || !anuncio || !idOutro) return;
+    if (!userId || !anuncio || !idOutro || ehProprioAnuncio) return;
     fetchMessages(userId);
     const timer = setInterval(() => fetchMessages(userId), 5000);
     return () => clearInterval(timer);
-  }, [userId, anuncio, idOutro, id_anuncio]);
+  }, [userId, anuncio, idOutro, id_anuncio, ehProprioAnuncio]);
 
   const formatTime = (dateString?: string) => {
     if (!dateString) return '';
@@ -149,6 +153,11 @@ export default function ChatScreen() {
   };
 
   const pickImage = async () => {
+    if (ehProprioAnuncio) {
+      avisar('Atenção', 'Você não pode enviar mensagens para o seu próprio anúncio.');
+      return;
+    }
+
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
@@ -156,8 +165,15 @@ export default function ChatScreen() {
       quality: 0.5,
       base64: true,
     });
-    if (!result.canceled && result.assets[0].base64) {
-      enviarMensagemParaServidor('', `data:image/jpeg;base64,${result.assets[0].base64}`);
+
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      const asset = result.assets[0];
+      if (asset.base64) {
+        const base64Limpo = asset.base64.startsWith('data:')
+          ? asset.base64
+          : `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`;
+        enviarMensagemParaServidor('', base64Limpo);
+      }
     }
   };
 
@@ -169,6 +185,15 @@ export default function ChatScreen() {
 
   const enviarMensagemParaServidor = async (texto: string, imagemUrl: string | null) => {
     if (!userId || !idOutro || isNaN(idOutro)) return;
+
+    if (Number(userId) === Number(idOutro)) {
+      avisar(
+        'Atenção',
+        'Você não pode iniciar um chat consigo mesmo. Aguarde um comprador entrar em contato pelo anúncio.'
+      );
+      return;
+    }
+
     try {
       const token = await getSessionToken();
       const headers: Record<string, string> = {
@@ -189,10 +214,14 @@ export default function ChatScreen() {
           url_imagem: imagemUrl,
         }),
       });
-      if (response.ok) fetchMessages(userId);
-      else Alert.alert('Erro', 'O servidor recusou a mensagem.');
+      if (response.ok) {
+        fetchMessages(userId);
+      } else {
+        const erroData = await response.json().catch(() => ({}));
+        avisar('Erro', erroData.mensagem || 'O servidor recusou a mensagem.');
+      }
     } catch (error) {
-      Alert.alert('Erro', 'Não foi possível enviar a mensagem.');
+      avisar('Erro', 'Não foi possível enviar a mensagem.');
     }
   };
 
@@ -209,8 +238,8 @@ export default function ChatScreen() {
   };
 
   const enviarProposta = async () => {
-    if (!userId || !idOutro || isNaN(idOutro)) {
-      avisar('Erro', 'Chat ainda carregando ou aberto sem anúncio.');
+    if (!userId || !idOutro || isNaN(idOutro) || ehProprioAnuncio) {
+      avisar('Erro', 'Chat inválido ou aberto para o próprio anúncio.');
       return;
     }
 
@@ -342,7 +371,6 @@ export default function ChatScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.adHeader}>
-        {/* NOVO: Botão de voltar */}
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
           <MaterialCommunityIcons name="arrow-left" size={24} color="#1B5E20" />
         </TouchableOpacity>
@@ -351,7 +379,6 @@ export default function ChatScreen() {
           <Text style={styles.adTitle} numberOfLines={1}>{anuncio?.anuncio_titulo || 'Carregando...'}</Text>
           {anuncio && (
             <>
-              {/* NOVO: Contato do vendedor */}
               <Text style={styles.adSellerContact} numberOfLines={1}>
                 👤 {anuncio.vendedor_nome || 'Vendedor'} {anuncio.vendedor_email ? `· ${anuncio.vendedor_email}` : ''}
               </Text>
@@ -370,39 +397,55 @@ export default function ChatScreen() {
         </TouchableOpacity>
       </View>
 
-      {anuncio?.status === 'ativo' && (
+      {anuncio?.status === 'ativo' && !ehProprioAnuncio && (
         <TouchableOpacity style={styles.fecharAcordoBtn} onPress={abrirFormularioProposta} activeOpacity={0.8}>
           <MaterialCommunityIcons name="handshake-outline" size={20} color="#FFF" />
           <Text style={styles.fecharAcordoTexto}>Fechar acordo</Text>
         </TouchableOpacity>
       )}
 
-      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <FlatList
-          data={messages}
-          keyExtractor={(item) => item.id}
-          renderItem={renderMessage}
-          contentContainerStyle={styles.chatList}
-        />
-
-        <View style={styles.inputContainer}>
-          <TouchableOpacity style={styles.attachButton} onPress={pickImage}>
-            <MaterialCommunityIcons name="paperclip" size={24} color="#558B2F" />
-          </TouchableOpacity>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Digite sua mensagem..."
-            value={inputText}
-            onChangeText={setInputText}
-            multiline
-          />
-
-          <TouchableOpacity style={styles.sendButton} onPress={handleSend}>
-            <MaterialCommunityIcons name="send" size={24} color="#FFF" />
+      {ehProprioAnuncio ? (
+        <View style={styles.selfChatWarning}>
+          <MaterialCommunityIcons name="information-outline" size={44} color="#2E7D32" />
+          <Text style={styles.selfChatTitle}>Este anúncio é seu</Text>
+          <Text style={styles.selfChatText}>
+            Você não pode enviar mensagens para o seu próprio anúncio. Quando um comprador iniciar uma conversa, ela aparecerá em "Minhas conversas".
+          </Text>
+          <TouchableOpacity
+            style={styles.goConversasBtn}
+            onPress={() => router.push('/conversas' as any)}
+          >
+            <Text style={styles.goConversasBtnText}>Ir para Minhas Conversas</Text>
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+      ) : (
+        <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <FlatList
+            data={messages}
+            keyExtractor={(item) => item.id}
+            renderItem={renderMessage}
+            contentContainerStyle={styles.chatList}
+          />
+
+          <View style={styles.inputContainer}>
+            <TouchableOpacity style={styles.attachButton} onPress={pickImage}>
+              <MaterialCommunityIcons name="paperclip" size={24} color="#558B2F" />
+            </TouchableOpacity>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Digite sua mensagem..."
+              value={inputText}
+              onChangeText={setInputText}
+              multiline
+            />
+
+            <TouchableOpacity style={styles.sendButton} onPress={handleSend}>
+              <MaterialCommunityIcons name="send" size={24} color="#FFF" />
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      )}
 
       {/* MODAL: PROPOSTA DE ACORDO */}
       <Modal visible={modalVisible} animationType="slide" transparent>
@@ -498,6 +541,11 @@ const styles = StyleSheet.create({
   adButtonText: { color: '#2E7D32', fontWeight: 'bold', fontSize: 12 },
   fecharAcordoBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#2E7D32', marginHorizontal: 16, marginTop: 10, paddingVertical: 10, borderRadius: 10 },
   fecharAcordoTexto: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
+  selfChatWarning: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, gap: 12 },
+  selfChatTitle: { fontSize: 18, fontWeight: 'bold', color: '#1B5E20' },
+  selfChatText: { fontSize: 14, color: '#555', textAlign: 'center', maxWidth: 420, lineHeight: 20 },
+  goConversasBtn: { marginTop: 8, backgroundColor: '#2E7D32', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 },
+  goConversasBtnText: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
   chatList: { padding: 16, flexGrow: 1, justifyContent: 'flex-end' },
   messageBubble: { maxWidth: '80%', padding: 12, borderRadius: 16, marginBottom: 10, minWidth: 80 },
   userBubble: { alignSelf: 'flex-end', backgroundColor: '#2E7D32', borderBottomRightRadius: 4 },

@@ -44,6 +44,8 @@ export default function AnunciosScreen() {
   // Estados principais
   const [anuncios, setAnuncios] = useState<Anuncio[]>([]);
   const [favoritos, setFavoritos] = useState<number[]>([]);
+  const [idUsuarioLogado, setIdUsuarioLogado] = useState<number | null>(null);
+  const [imagensComErro, setImagensComErro] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busca, setBusca] = useState('');
@@ -83,6 +85,7 @@ export default function AnunciosScreen() {
       if (response.ok) {
         const data = await response.json();
         setAnuncios(data);
+        setImagensComErro({});
       } else {
         console.error('Erro ao buscar anúncios');
       }
@@ -99,10 +102,13 @@ export default function AnunciosScreen() {
       const dadosSalvos = await AsyncStorage.getItem('@usuario_logado');
       if (!dadosSalvos) {
         setFavoritos([]);
+        setIdUsuarioLogado(null);
         return;
       }
 
       const usuario = JSON.parse(dadosSalvos);
+      setIdUsuarioLogado(Number(usuario.id_usuario));
+
       const response = await fetch(`${API_BASE_URL}/favoritos/${usuario.id_usuario}`);
 
       if (!response.ok) {
@@ -203,6 +209,8 @@ export default function AnunciosScreen() {
   const renderItem = ({ item }: { item: Anuncio }) => {
     const estaFavoritado = favoritos.includes(item.id_anuncio);
     const pulse = buttonPulseRefs.current[item.id_anuncio] || (buttonPulseRefs.current[item.id_anuncio] = new Animated.Value(1));
+    const ehMeuAnuncio = idUsuarioLogado !== null && Number(idUsuarioLogado) === Number(item.id_usuario);
+    const mostrarImagem = Boolean(item.imagem_capa) && !imagensComErro[item.id_anuncio];
 
     return (
       <View style={[styles.cardWrapper, { width: numColumns > 1 ? `${100 / numColumns}%` : '100%' }]}>
@@ -213,8 +221,14 @@ export default function AnunciosScreen() {
         >
           {/* Imagem do Produto + Badges */}
           <View style={styles.imageContainer}>
-            {item.imagem_capa ? (
-              <Image source={{ uri: item.imagem_capa }} style={styles.cardImage} />
+            {mostrarImagem ? (
+              <Image
+                source={{ uri: item.imagem_capa! }}
+                style={styles.cardImage}
+                onError={() =>
+                  setImagensComErro((prev) => ({ ...prev, [item.id_anuncio]: true }))
+                }
+              />
             ) : (
               <View style={styles.placeholderImage}>
                 <MaterialCommunityIcons
@@ -298,15 +312,21 @@ export default function AnunciosScreen() {
                 </View>
               </View>
 
-              {/* Botão Contato */}
-              <TouchableOpacity
-                style={styles.chatButton}
-                onPress={() => router.push({ pathname: '/chat', params: { id_anuncio: item.id_anuncio, id_vendedor: item.id_usuario } })}
-                activeOpacity={0.8}
-              >
-                <MaterialCommunityIcons name="message-text-outline" size={14} color="#FFF" />
-                <Text style={styles.chatButtonText}>Contato</Text>
-              </TouchableOpacity>
+              {/* Botão Contato ou Badge Seu Anúncio */}
+              {!ehMeuAnuncio ? (
+                <TouchableOpacity
+                  style={styles.chatButton}
+                  onPress={() => router.push({ pathname: '/chat', params: { id_anuncio: item.id_anuncio, id_vendedor: item.id_usuario } })}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="message-text-outline" size={14} color="#FFF" />
+                  <Text style={styles.chatButtonText}>Contato</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.ownAdBadge}>
+                  <Text style={styles.ownAdBadgeText}>Seu anúncio</Text>
+                </View>
+              )}
             </View>
           </View>
         </TouchableOpacity>
@@ -520,7 +540,7 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   columnWrapper: {
-    justify: 'flex-start',
+    justifyContent: 'flex-start',
     gap: 20,
   },
   cardWrapper: {
@@ -719,6 +739,19 @@ const styles = StyleSheet.create({
   chatButtonText: {
     color: '#FFFFFF',
     fontSize: 12,
+    fontWeight: '700',
+  },
+  ownAdBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  ownAdBadgeText: {
+    color: '#64748B',
+    fontSize: 11,
     fontWeight: '700',
   },
   loadingContainer: {
